@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Trạng thái ĐƯỢC CHỌN (Active) -> Màu xanh -->
+    <item android:color="#00796B" android:state_checked="true" />
+
+    <!-- Trạng thái KHÔNG CHỌN (Inactive) -> Màu xám -->
+    <item android:color="#757575" />
+</selector>
