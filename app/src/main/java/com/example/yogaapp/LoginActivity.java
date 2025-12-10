@@ -3,6 +3,8 @@ package com.example.yogaapp;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
@@ -10,6 +12,8 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class LoginActivity extends AppCompatActivity {
     EditText edtUser, edtPass;
@@ -17,6 +21,9 @@ public class LoginActivity extends AppCompatActivity {
     TextView tvRegister, tvForgot;
     DatabaseHelper db;
     SessionManager session;
+
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,17 +47,29 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin.setOnClickListener(v -> {
             String u = edtUser.getText().toString();
             String p = edtPass.getText().toString();
+
             if(u.isEmpty() || p.isEmpty()) {
                 Toast.makeText(this, "Nhập đủ thông tin", Toast.LENGTH_SHORT).show();
             } else {
-                int userId = db.checkLogin(u, p);
-                if(userId != -1) {
-                    session.createSession(userId);
-                    startActivity(new Intent(this, MainActivity.class));
-                    finish();
-                } else {
-                    Toast.makeText(this, "Sai tài khoản hoặc mật khẩu", Toast.LENGTH_SHORT).show();
-                }
+                btnLogin.setEnabled(false);
+                Toast.makeText(this, "Đang xử lý...", Toast.LENGTH_SHORT).show();
+
+                executor.execute(() -> {
+                    String hashedPass = HashUtils.hashPassword(p);
+
+                    int userId = db.checkLogin(u, hashedPass);
+
+                    handler.post(() -> {
+                        btnLogin.setEnabled(true);
+                        if(userId != -1) {
+                            session.createSession(userId);
+                            startActivity(new Intent(this, MainActivity.class));
+                            finish();
+                        } else {
+                            Toast.makeText(this, "Sai tài khoản hoặc mật khẩu", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
             }
         });
 
@@ -77,11 +96,9 @@ public class LoginActivity extends AppCompatActivity {
         inputEmail.setHint("Nhập Email đã đăng ký");
         layout.addView(inputEmail);
 
-
         final EditText inputNewPass = new EditText(this);
         inputNewPass.setHint("Nhập mật khẩu MỚI");
         inputNewPass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-
         layout.addView(inputNewPass);
 
         builder.setView(layout);
@@ -91,11 +108,18 @@ public class LoginActivity extends AppCompatActivity {
             String email = inputEmail.getText().toString();
             String newPass = inputNewPass.getText().toString();
 
-            if (db.resetPassword(user, email, newPass)) {
-                Toast.makeText(this, "Đổi mật khẩu thành công! Hãy đăng nhập lại.", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, "Sai Username hoặc Email!", Toast.LENGTH_SHORT).show();
-            }
+            executor.execute(() -> {
+                String hashedNewPass = HashUtils.hashPassword(newPass);
+                boolean success = db.resetPassword(user, email, hashedNewPass);
+
+                handler.post(() -> {
+                    if (success) {
+                        Toast.makeText(this, "Đổi mật khẩu thành công! Hãy đăng nhập lại.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, "Sai Username hoặc Email!", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
         });
 
         builder.setNegativeButton("Hủy", (dialog, which) -> dialog.cancel());

@@ -1,17 +1,24 @@
 package com.example.yogaapp;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class RegisterActivity extends AppCompatActivity {
     EditText eName, eUser, eEmail, ePass, eRePass;
     Button btnReg;
     TextView tvBack;
     DatabaseHelper db;
+
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,12 +46,22 @@ public class RegisterActivity extends AppCompatActivity {
             } else if(!p.equals(rp)) {
                 Toast.makeText(this, "Mật khẩu không khớp", Toast.LENGTH_SHORT).show();
             } else {
-                if(db.registerUser(n, u, e, p)) {
-                    Toast.makeText(this, "Đăng ký thành công", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    Toast.makeText(this, "Lỗi: Có thể username đã tồn tại", Toast.LENGTH_SHORT).show();
-                }
+                btnReg.setEnabled(false);
+
+                executor.execute(() -> {
+                    String hashedPass = HashUtils.hashPassword(p);
+                    boolean isSuccess = db.registerUser(n, u, e, hashedPass);
+
+                    handler.post(() -> {
+                        btnReg.setEnabled(true);
+                        if(isSuccess) {
+                            Toast.makeText(this, "Đăng ký thành công", Toast.LENGTH_SHORT).show();
+                            finish();
+                        } else {
+                            Toast.makeText(this, "Lỗi: Có thể username đã tồn tại", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
             }
         });
 

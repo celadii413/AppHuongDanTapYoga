@@ -46,9 +46,7 @@ public class DetailActivity extends AppCompatActivity {
         btnFav = findViewById(R.id.btnFavoriteDetail);
 
         poseName = getIntent().getStringExtra("name");
-
         YogaPose pose = YogaData.getPoseByName(poseName);
-
         int videoRes = 0;
 
         if (pose != null) {
@@ -59,7 +57,6 @@ public class DetailActivity extends AppCompatActivity {
         } else {
             String desc = getIntent().getStringExtra("desc");
             videoRes = getIntent().getIntExtra("video", 0);
-
             tvName.setText(poseName);
             tvDesc.setText(desc);
             tvInstructions.setText("Đang cập nhật hướng dẫn...");
@@ -71,6 +68,12 @@ public class DetailActivity extends AppCompatActivity {
             MediaController mediaController = new MediaController(this);
             videoView.setMediaController(mediaController);
             mediaController.setAnchorView(videoView);
+
+            videoView.setOnErrorListener((mp, what, extra) -> {
+                Toast.makeText(this, "Không thể phát video này", Toast.LENGTH_SHORT).show();
+                return true;
+            });
+
             videoView.start();
         }
 

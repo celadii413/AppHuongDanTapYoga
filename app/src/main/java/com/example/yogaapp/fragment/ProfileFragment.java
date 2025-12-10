@@ -7,6 +7,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -24,6 +26,9 @@ import androidx.fragment.app.Fragment;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 import com.bumptech.glide.Glide;
 import com.example.yogaapp.*;
 
@@ -36,6 +41,9 @@ public class ProfileFragment extends Fragment {
     DatabaseHelper db;
 
     ActivityResultLauncher<Intent> imagePickerLauncher;
+
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    Handler handler = new Handler(Looper.getMainLooper());
 
     @Nullable
     @Override
@@ -59,12 +67,21 @@ public class ProfileFragment extends Fragment {
                     if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
                         Uri selectedImageUri = result.getData().getData();
                         if (selectedImageUri != null) {
-                            String path = saveImageToInternalStorage(selectedImageUri);
-                            if (path != null) {
-                                db.updateAvatar(session.getUserId(), path);
-                                loadUserInfo();
-                                Toast.makeText(getContext(), "Đã cập nhật ảnh!", Toast.LENGTH_SHORT).show();
-                            }
+                            Toast.makeText(getContext(), "Đang xử lý ảnh...", Toast.LENGTH_SHORT).show();
+
+                            executor.execute(() -> {
+                                String path = saveImageToInternalStorage(selectedImageUri);
+
+                                handler.post(() -> {
+                                    if (path != null) {
+                                        db.updateAvatar(session.getUserId(), path);
+                                        loadUserInfo();
+                                        Toast.makeText(getContext(), "Đã cập nhật ảnh!", Toast.LENGTH_SHORT).show();
+                                    } else {
+                                        Toast.makeText(getContext(), "Lỗi: Không thể lưu ảnh", Toast.LENGTH_SHORT).show();
+                                    }
+                                });
+                            });
                         }
                     }
                 }
@@ -93,11 +110,16 @@ public class ProfileFragment extends Fragment {
 
     private String saveImageToInternalStorage(Uri uri) {
         try {
+            if (getContext() == null) return null;
             InputStream inputStream = requireContext().getContentResolver().openInputStream(uri);
             Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
 
-            String fileName = "avatar_" + session.getUserId() + ".jpg";
+            if (bitmap == null) {
+                if(inputStream != null) inputStream.close();
+                return null;
+            }
 
+            String fileName = "avatar_" + session.getUserId() + ".jpg";
             File file = new File(requireContext().getFilesDir(), fileName);
             FileOutputStream fos = new FileOutputStream(file);
 
@@ -108,7 +130,6 @@ public class ProfileFragment extends Fragment {
             return file.getAbsolutePath();
         } catch (Exception e) {
             e.printStackTrace();
-            Toast.makeText(getContext(), "Lỗi lưu ảnh", Toast.LENGTH_SHORT).show();
             return null;
         }
     }
@@ -160,28 +181,41 @@ public class ProfileFragment extends Fragment {
         android.widget.LinearLayout layout = new android.widget.LinearLayout(getContext());
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
         layout.setPadding(50, 20, 50, 20);
+
         final EditText inputOldPass = new EditText(getContext());
         inputOldPass.setHint("Mật khẩu cũ");
         inputOldPass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         layout.addView(inputOldPass);
+
         final EditText inputNewPass = new EditText(getContext());
         inputNewPass.setHint("Mật khẩu mới");
         inputNewPass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         layout.addView(inputNewPass);
+
         builder.setView(layout);
         builder.setPositiveButton("Đổi", (dialog, which) -> {
             String oldPass = inputOldPass.getText().toString();
             String newPass = inputNewPass.getText().toString();
+
             if (oldPass.isEmpty() || newPass.isEmpty()) {
                 Toast.makeText(getContext(), "Vui lòng nhập đầy đủ", Toast.LENGTH_SHORT).show();
                 return;
             }
-            boolean success = db.updatePassword(session.getUserId(), oldPass, newPass);
-            if (success) {
-                Toast.makeText(getContext(), "Đổi mật khẩu thành công!", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(getContext(), "Mật khẩu cũ không đúng!", Toast.LENGTH_SHORT).show();
-            }
+
+            executor.execute(() -> {
+                String hashedOldPass = HashUtils.hashPassword(oldPass);
+                String hashedNewPass = HashUtils.hashPassword(newPass);
+
+                boolean success = db.updatePassword(session.getUserId(), hashedOldPass, hashedNewPass);
+
+                handler.post(() -> {
+                    if (success) {
+                        Toast.makeText(getContext(), "Đổi mật khẩu thành công!", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(getContext(), "Mật khẩu cũ không đúng!", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
         });
         builder.setNegativeButton("Hủy", (dialog, which) -> dialog.cancel());
         builder.show();
