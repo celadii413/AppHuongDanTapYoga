@@ -13,7 +13,6 @@ import android.widget.Toast;
 import android.widget.VideoView;
 import androidx.appcompat.app.AppCompatActivity;
 import java.util.Calendar;
-
 import com.example.yogaapp.model.YogaPose;
 
 public class DetailActivity extends AppCompatActivity {
@@ -46,20 +45,24 @@ public class DetailActivity extends AppCompatActivity {
         btnFav = findViewById(R.id.btnFavoriteDetail);
 
         poseName = getIntent().getStringExtra("name");
-        YogaPose pose = YogaData.getPoseByName(poseName);
+
+        YogaPose pose = db.getPoseByName(poseName);
         int videoRes = 0;
 
         if (pose != null) {
             tvName.setText(pose.name);
             tvDesc.setText(pose.description);
-            tvInstructions.setText(pose.instructions);
+
+            String formattedInstructions = pose.instructions.replace("\\n", "\n");
+            tvInstructions.setText(formattedInstructions);
+
             videoRes = pose.videoRes;
         } else {
             String desc = getIntent().getStringExtra("desc");
             videoRes = getIntent().getIntExtra("video", 0);
             tvName.setText(poseName);
             tvDesc.setText(desc);
-            tvInstructions.setText("Đang cập nhật hướng dẫn...");
+            tvInstructions.setText("Thông tin đang cập nhật...");
         }
 
         if (videoRes != 0) {
@@ -68,12 +71,10 @@ public class DetailActivity extends AppCompatActivity {
             MediaController mediaController = new MediaController(this);
             videoView.setMediaController(mediaController);
             mediaController.setAnchorView(videoView);
-
             videoView.setOnErrorListener((mp, what, extra) -> {
-                Toast.makeText(this, "Không thể phát video này", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Không thể phát video", Toast.LENGTH_SHORT).show();
                 return true;
             });
-
             videoView.start();
         }
 

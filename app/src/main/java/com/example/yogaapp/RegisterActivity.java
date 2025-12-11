@@ -35,34 +35,43 @@ public class RegisterActivity extends AppCompatActivity {
         tvBack = findViewById(R.id.tvBackLogin);
 
         btnReg.setOnClickListener(v -> {
-            String n = eName.getText().toString();
-            String u = eUser.getText().toString();
-            String e = eEmail.getText().toString();
+            String n = eName.getText().toString().trim();
+            String u = eUser.getText().toString().trim();
+            String e = eEmail.getText().toString().trim();
             String p = ePass.getText().toString();
             String rp = eRePass.getText().toString();
 
             if(n.isEmpty() || u.isEmpty() || e.isEmpty() || p.isEmpty()) {
                 Toast.makeText(this, "Điền đầy đủ thông tin", Toast.LENGTH_SHORT).show();
-            } else if(!p.equals(rp)) {
-                Toast.makeText(this, "Mật khẩu không khớp", Toast.LENGTH_SHORT).show();
-            } else {
-                btnReg.setEnabled(false);
-
-                executor.execute(() -> {
-                    String hashedPass = HashUtils.hashPassword(p);
-                    boolean isSuccess = db.registerUser(n, u, e, hashedPass);
-
-                    handler.post(() -> {
-                        btnReg.setEnabled(true);
-                        if(isSuccess) {
-                            Toast.makeText(this, "Đăng ký thành công", Toast.LENGTH_SHORT).show();
-                            finish();
-                        } else {
-                            Toast.makeText(this, "Lỗi: Có thể username đã tồn tại", Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                });
+                return;
             }
+
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) {
+                Toast.makeText(this, "Email không hợp lệ (Phải có dạng abc@domain.com)", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            if(!p.equals(rp)) {
+                Toast.makeText(this, "Mật khẩu không khớp", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            btnReg.setEnabled(false);
+
+            executor.execute(() -> {
+                String hashedPass = HashUtils.hashPassword(p);
+                boolean isSuccess = db.registerUser(n, u, e, hashedPass);
+
+                handler.post(() -> {
+                    btnReg.setEnabled(true);
+                    if(isSuccess) {
+                        Toast.makeText(this, "Đăng ký thành công", Toast.LENGTH_SHORT).show();
+                        finish();
+                    } else {
+                        Toast.makeText(this, "Lỗi: Username hoặc Email đã tồn tại", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
         });
 
         tvBack.setOnClickListener(v -> finish());

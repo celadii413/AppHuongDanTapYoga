@@ -5,35 +5,139 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.util.Log;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+
 import com.example.yogaapp.model.ScheduleItem;
 import com.example.yogaapp.model.YogaPose;
-import com.example.yogaapp.YogaData;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-    private static final String DB_NAME = "YogaDB";
-    private static final int DB_VERSION = 5;
+    private static final String DB_NAME = "yoga.db";
+    private static final int DB_VERSION = 1;
+    private final Context context;
+    private String DB_PATH = "";
 
     public DatabaseHelper(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
+        this.context = context;
+        DB_PATH = context.getApplicationInfo().dataDir + "/databases/";
+        checkAndCopyDatabase();
+    }
+
+    private void checkAndCopyDatabase() {
+        File dbFile = new File(DB_PATH + DB_NAME);
+        if (!dbFile.exists()) {
+            this.getReadableDatabase();
+            this.close();
+            try {
+                copyDatabase();
+                Log.d("DatabaseHelper", "Đã copy database thành công");
+            } catch (IOException e) {
+                throw new RuntimeException("Lỗi khi copy database", e);
+            }
+        }
+    }
+
+    private void copyDatabase() throws IOException {
+        InputStream mInput = context.getAssets().open(DB_NAME);
+        String outFileName = DB_PATH + DB_NAME;
+        OutputStream mOutput = new FileOutputStream(outFileName);
+        byte[] buffer = new byte[1024];
+        int length;
+        while ((length = mInput.read(buffer)) > 0) {
+            mOutput.write(buffer, 0, length);
+        }
+        mOutput.flush();
+        mOutput.close();
+        mInput.close();
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, fullname TEXT, username TEXT, email TEXT, password TEXT, avatar_path TEXT)");
-
-        db.execSQL("CREATE TABLE schedule (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, pose_name TEXT, datetime TEXT, status INTEGER DEFAULT 0)");
-
-        db.execSQL("CREATE TABLE favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, pose_name TEXT)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS users");
-        db.execSQL("DROP TABLE IF EXISTS schedule");
-        db.execSQL("DROP TABLE IF EXISTS favorites");
-        onCreate(db);
+        if (newVersion > oldVersion) {
+            File file = new File(DB_PATH + DB_NAME);
+            if(file.exists()) file.delete();
+            try {
+                copyDatabase();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    private int getResId(String resName, String defType) {
+        return context.getResources().getIdentifier(resName, defType, context.getPackageName());
+    }
+
+    public List<YogaPose> getAllPoses() {
+        List<YogaPose> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = db.rawQuery("SELECT name, description, instructions, image_name, video_name FROM yoga_poses", null);
+
+        if (cursor.moveToFirst()) {
+            do {
+                String name = cursor.getString(0);
+                String desc = cursor.getString(1);
+                String instr = cursor.getString(2);
+                String imgName = cursor.getString(3);
+                String vidName = cursor.getString(4);
+
+                int imgRes = getResId(imgName, "drawable");
+                int vidRes = getResId(vidName, "raw");
+
+                if (imgRes == 0) imgRes = R.drawable.ic_launcher_background;
+
+                list.add(new YogaPose(name, desc, instr, imgRes, vidRes));
+            } while (cursor.moveToNext());
+        }
+        cursor.close();
+        return list;
+    }
+
+    public YogaPose getPoseByName(String queryName) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = db.rawQuery("SELECT name, description, instructions, image_name, video_name FROM yoga_poses WHERE name = ?", new String[]{queryName});
+
+        YogaPose pose = null;
+        if (cursor.moveToFirst()) {
+            String name = cursor.getString(0);
+            String desc = cursor.getString(1);
+            String instr = cursor.getString(2);
+            String imgName = cursor.getString(3);
+            String vidName = cursor.getString(4);
+
+            int imgRes = getResId(imgName, "drawable");
+            int vidRes = getResId(vidName, "raw");
+            if (imgRes == 0) imgRes = R.drawable.ic_launcher_background;
+
+            pose = new YogaPose(name, desc, instr, imgRes, vidRes);
+        } else {
+            cursor.close();
+            cursor = db.rawQuery("SELECT name, description, instructions, image_name, video_name FROM yoga_poses WHERE name LIKE ?", new String[]{"%" + queryName + "%"});
+            if (cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                String desc = cursor.getString(1);
+                String instr = cursor.getString(2);
+                String imgName = cursor.getString(3);
+                String vidName = cursor.getString(4);
+                int imgRes = getResId(imgName, "drawable");
+                int vidRes = getResId(vidName, "raw");
+                if (imgRes == 0) imgRes = R.drawable.ic_launcher_background;
+                pose = new YogaPose(name, desc, instr, imgRes, vidRes);
+            }
+        }
+        cursor.close();
+        return pose;
     }
 
     public boolean registerUser(String fullname, String username, String email, String password) {
@@ -61,7 +165,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public String[] getUserDetails(int userId) {
         SQLiteDatabase db = this.getReadableDatabase();
-        // Lấy thêm avatar_path
         Cursor cursor = db.rawQuery("SELECT fullname, username, email, avatar_path FROM users WHERE id=?", new String[]{String.valueOf(userId)});
         String[] details = new String[4];
         if (cursor.moveToFirst()) {
@@ -79,23 +182,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.put("avatar_path", path);
         db.update("users", values, "id=?", new String[]{String.valueOf(userId)});
-    }
-
-    public String getUserName(int userId) {
-        SQLiteDatabase db = this.getReadableDatabase();
-        String name = "";
-        Cursor cursor = db.rawQuery("SELECT fullname, username FROM users WHERE id=?", new String[]{String.valueOf(userId)});
-        if (cursor.moveToFirst()) {
-            String fullName = cursor.getString(0);
-            String userName = cursor.getString(1);
-            if (fullName != null && !fullName.isEmpty()) {
-                name = fullName;
-            } else {
-                name = userName;
-            }
-        }
-        cursor.close();
-        return name;
     }
 
     public void updateFullName(int userId, String newName) {
@@ -153,7 +239,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 String name = cursor.getString(1);
                 String time = cursor.getString(2);
                 int status = cursor.getInt(3);
-                YogaPose pose = YogaData.getPoseByName(name);
+
+                YogaPose pose = getPoseByName(name);
+
                 int imgRes = (pose != null) ? pose.imageRes : R.drawable.ic_launcher_background;
                 int vidRes = (pose != null) ? pose.videoRes : 0;
                 list.add(new ScheduleItem(id, name, time, imgRes, vidRes, status));
@@ -161,10 +249,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
         cursor.close();
         return list;
-    }
-
-    public List<ScheduleItem> getScheduleItems(int userId) {
-        return getAllSchedules(userId);
     }
 
     public void deleteSchedule(int id) {

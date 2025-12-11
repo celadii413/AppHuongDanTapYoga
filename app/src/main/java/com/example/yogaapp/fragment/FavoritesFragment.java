@@ -16,7 +16,6 @@ import java.util.List;
 import com.example.yogaapp.DatabaseHelper;
 import com.example.yogaapp.R;
 import com.example.yogaapp.SessionManager;
-import com.example.yogaapp.YogaData;
 import com.example.yogaapp.adapter.YogaAdapter;
 import com.example.yogaapp.model.YogaPose;
 
@@ -24,15 +23,12 @@ public class FavoritesFragment extends Fragment {
     RecyclerView recyclerView;
     DatabaseHelper db;
     SessionManager session;
-    TextView tvEmpty;
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_favorite, container, false);
-
         recyclerView = view.findViewById(R.id.recyclerFav);
-
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
 
         db = new DatabaseHelper(getContext());
@@ -50,9 +46,7 @@ public class FavoritesFragment extends Fragment {
 
     private void loadFavorites() {
         List<String> favNames = db.getFavoriteList(session.getUserId());
-
-        List<YogaPose> allPoses = YogaData.getAllPoses();
-
+        List<YogaPose> allPoses = db.getAllPoses();
         List<YogaPose> favList = new ArrayList<>();
 
         for (YogaPose pose : allPoses) {
@@ -60,7 +54,6 @@ public class FavoritesFragment extends Fragment {
                 favList.add(pose);
             }
         }
-
         YogaAdapter adapter = new YogaAdapter(getContext(), favList);
         recyclerView.setAdapter(adapter);
     }

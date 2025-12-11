@@ -12,12 +12,11 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.appcompat.widget.SearchView;
 import java.util.ArrayList;
 import java.util.List;
-
 import java.text.Normalizer;
 import java.util.regex.Pattern;
 
+import com.example.yogaapp.DatabaseHelper;
 import com.example.yogaapp.R;
-import com.example.yogaapp.YogaData;
 import com.example.yogaapp.adapter.YogaAdapter;
 import com.example.yogaapp.model.YogaPose;
 
@@ -26,6 +25,7 @@ public class HomeFragment extends Fragment {
     List<YogaPose> list;
     YogaAdapter adapter;
     SearchView searchView;
+    DatabaseHelper db;
 
     @Nullable
     @Override
@@ -37,16 +37,15 @@ public class HomeFragment extends Fragment {
 
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
 
-        list = YogaData.getAllPoses();
+        db = new DatabaseHelper(getContext());
+        list = db.getAllPoses();
 
         adapter = new YogaAdapter(getContext(), list);
         recyclerView.setAdapter(adapter);
 
         searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
             @Override
-            public boolean onQueryTextSubmit(String query) {
-                return false;
-            }
+            public boolean onQueryTextSubmit(String query) { return false; }
 
             @Override
             public boolean onQueryTextChange(String newText) {
@@ -63,17 +62,13 @@ public class HomeFragment extends Fragment {
 
     private void filter(String text) {
         String searchTextNormalized = removeAccent(text);
-
         List<YogaPose> filteredList = new ArrayList<>();
-
         for (YogaPose item : list) {
             String itemNameNormalized = removeAccent(item.name);
-
             if (itemNameNormalized.contains(searchTextNormalized)) {
                 filteredList.add(item);
             }
         }
-
         if (adapter != null) {
             adapter.setFilteredList(filteredList);
         }
